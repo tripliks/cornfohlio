@@ -1,0 +1,99 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ItemStatus {
+  DRAFT
+  APPROVED
+  ORDERED
+  SHIPPED
+  DELIVERED
+  INSTALLED
+  DISCONTINUED
+}
+
+model Project {
+  id        String     @id @default(cuid())
+  name      String
+  client    String?
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  schedules Schedule[]
+  folders   Folder[]
+  items     Item[]
+}
+
+// A schedule is a category of the spec book: Lighting, Plumbing, Appliances...
+model Schedule {
+  id        String  @id @default(cuid())
+  projectId String
+  name      String
+  position  Int     @default(0)
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  items     Item[]
+
+  @@index([projectId])
+}
+
+// Folders model the building: floors, rooms. They nest.
+model Folder {
+  id        String   @id @default(cuid())
+  projectId String
+  parentId  String?
+  name      String
+  position  Int      @default(0)
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  parent    Folder?  @relation("FolderTree", fields: [parentId], references: [id], onDelete: Cascade)
+  children  Folder[] @relation("FolderTree")
+  items     Item[]
+
+  @@index([projectId])
+  @@index([parentId])
+}
+
+model Item {
+  id           String     @id @default(cuid())
+  projectId    String
+  folderId     String?
+  scheduleId   String?
+  name         String     @default("")
+  symbol       String?
+  imageUrl     String?
+  manufacturer String?
+  modelNumber  String?
+  url          String?
+  quantity     Int        @default(1)
+  tradePrice   Decimal?   @db.Decimal(12, 2)
+  status       ItemStatus @default(DRAFT)
+  installDate  DateTime?  @db.Date
+  notes        String?
+  deletedAt    DateTime?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  project  Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  folder   Folder?   @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  schedule Schedule? @relation(fields: [scheduleId], references: [id], onDelete: SetNull)
+
+  @@index([projectId, deletedAt])
+  @@index([folderId])
+  @@index([scheduleId])
+}
+
+// Reusable products that live outside any project.
+model LibraryItem {
+  id           String   @id @default(cuid())
+  name         String
+  imageUrl     String?
+  manufacturer String?
+  modelNumber  String?
+  url          String?
+  tradePrice   Decimal? @db.Decimal(12, 2)
+  notes        String?
+  createdAt    DateTime @default(now())
+}
