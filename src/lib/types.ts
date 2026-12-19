@@ -49,6 +49,8 @@ export type ItemDTO = {
   status: ItemStatus;
   installDate: string | null; // yyyy-mm-dd
   notes: string | null;
+  /** the live (non-cancelled) purchase order this item is on, if any */
+  po: { id: string; number: number } | null;
 };
 
 export type FolderDTO = {
@@ -72,9 +74,7 @@ export type LibraryItemDTO = {
   notes: string | null;
 };
 
-export type ItemPatch = Partial<
-  Omit<ItemDTO, "id" | "projectId">
->;
+export type ItemPatch = Partial<Omit<ItemDTO, "id" | "projectId" | "po">>;
 
 export const money = (n: number | null | undefined) =>
   n == null

@@ -1,4 +1,4 @@
-import { PrismaClient } from "@prisma/client";
+import { Prisma, PrismaClient } from "@prisma/client";
 
 const db = new PrismaClient();
 
@@ -32,8 +32,7 @@ async function main() {
   await room("#301 Primary Suite", floor2.id);
 
   const base = { projectId: project.id };
-  await db.item.createMany({
-    data: [
+  const seedItems: Prisma.ItemCreateManyInput[] = [
       { ...base, folderId: kitchen.id, scheduleId: sched.Lighting, name: "Lacey 3 Light Semi-Flush Indoor Ceiling Fixture", manufacturer: "Kichler", tradePrice: 257 },
       { ...base, folderId: kitchen.id, scheduleId: sched.Plumbing, name: "Whitehaven 36", manufacturer: "Kohler", modelNumber: "K-6489", tradePrice: 1279 },
       { ...base, folderId: kitchen.id, scheduleId: sched.Appliances, name: "Triton", manufacturer: "Kohler", tradePrice: 455.55, status: "APPROVED" },
@@ -43,8 +42,57 @@ async function main() {
       { ...base, folderId: powder.id, scheduleId: sched.Plumbing, name: "Stone vessel sink", quantity: 1, tradePrice: 640 },
       { ...base, folderId: powder.id, scheduleId: sched.Lighting, name: "Pendant light", quantity: 2, tradePrice: 178.99 },
       { ...base, name: "Cane lounge chair", quantity: 2 },
-    ],
+  ];
+  await db.item.createMany({
+    data: seedItems.map((it, position) => ({ ...it, position })),
   });
+
+  // A sent purchase order with one shipment in transit, so the procurement
+  // screens have something to show.
+  const kohler = await db.item.findMany({
+    where: { projectId: project.id, manufacturer: "Kohler" },
+    orderBy: { position: "asc" },
+  });
+  const po = await db.purchaseOrder.create({
+    data: {
+      projectId: project.id,
+      number: 1,
+      supplier: "Kohler",
+      supplierEmail: "trade@example.com",
+      status: "CONFIRMED",
+      sentAt: new Date(),
+      lines: {
+        create: kohler.map((i) => ({
+          itemId: i.id,
+          description: i.name,
+          quantity: i.quantity,
+          unitPrice: i.tradePrice,
+        })),
+      },
+    },
+    include: { lines: true },
+  });
+  await db.item.updateMany({
+    where: { id: { in: kohler.map((i) => i.id) } },
+    data: { status: "ORDERED" },
+  });
+  const inTwoDays = new Date(Date.now() + 2 * 86400000);
+  await db.shipment.create({
+    data: {
+      poId: po.id,
+      carrier: "UPS",
+      trackingNumber: "1Z999AA10123456784",
+      status: "IN_TRANSIT",
+      shippedAt: new Date(),
+      eta: inTwoDays,
+      lines: { create: po.lines.map((l) => ({ poLineId: l.id, quantity: l.quantity })) },
+    },
+  });
+  await db.item.updateMany({
+    where: { id: { in: kohler.map((i) => i.id) } },
+    data: { status: "SHIPPED" },
+  });
+
 
   await db.libraryItem.createMany({
     data: [

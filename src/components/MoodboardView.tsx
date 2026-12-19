@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { Box, Button, Flex, Heading, Image, Input, SimpleGrid, Text } from "@chakra-ui/react";
 import { addMoodImage } from "@/lib/actions";
+import { ImageUploadButton } from "./ImageUploadButton";
 
 export function MoodboardView({
   projectId,
@@ -28,10 +29,13 @@ export function MoodboardView({
         Mood boards
       </Heading>
       <Text color="gray.600" mb={5}>
-        Every image in the project shows up here. Paste an image URL to add one
-        now and fill in its specs later from the Organizer.
+        Every image in the project shows up here. Upload images or paste a URL,
+        then fill in the specs later from the Organizer.
       </Text>
-      <Flex gap={3} mb={6} maxW="640px">
+      <Flex gap={3} mb={6} maxW="760px" align="center">
+        <ImageUploadButton multiple size="md" onUploaded={(u) => addMoodImage(projectId, u)} flexShrink={0}>
+          Upload images
+        </ImageUploadButton>
         <Input
           bg="white"
           placeholder="https://… image URL"

@@ -7,6 +7,22 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+enum PoStatus {
+  DRAFT
+  SENT
+  CONFIRMED
+  PARTIAL
+  RECEIVED
+  CANCELLED
+}
+
+enum ShipmentStatus {
+  PENDING
+  IN_TRANSIT
+  DELIVERED
+  EXCEPTION
+}
+
 enum ItemStatus {
   DRAFT
   APPROVED
@@ -26,6 +42,7 @@ model Project {
   schedules Schedule[]
   folders   Folder[]
   items     Item[]
+  orders    PurchaseOrder[]
 }
 
 // A schedule is a category of the spec book: Lighting, Plumbing, Appliances...
@@ -69,6 +86,7 @@ model Item {
   url          String?
   quantity     Int        @default(1)
   tradePrice   Decimal?   @db.Decimal(12, 2)
+  position     Int        @default(0)
   status       ItemStatus @default(DRAFT)
   installDate  DateTime?  @db.Date
   notes        String?
@@ -79,8 +97,9 @@ model Item {
   project  Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
   folder   Folder?   @relation(fields: [folderId], references: [id], onDelete: SetNull)
   schedule Schedule? @relation(fields: [scheduleId], references: [id], onDelete: SetNull)
+  poLines  PoLine[]
 
-  @@index([projectId, deletedAt])
+  @@index([projectId, deletedAt, position])
   @@index([folderId])
   @@index([scheduleId])
 }
@@ -96,4 +115,69 @@ model LibraryItem {
   tradePrice   Decimal? @db.Decimal(12, 2)
   notes        String?
   createdAt    DateTime @default(now())
+}
+
+/* ───────────── Procurement ───────────── */
+
+model PurchaseOrder {
+  id            String     @id @default(cuid())
+  projectId     String
+  number        Int // per-project sequence: PO-0001, PO-0002...
+  supplier      String
+  supplierEmail String?
+  status        PoStatus   @default(DRAFT)
+  notes         String?
+  sentAt        DateTime?
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+  project       Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  lines         PoLine[]
+  shipments     Shipment[]
+
+  @@unique([projectId, number])
+}
+
+// Quantity and price are snapshots taken when the PO is created.
+model PoLine {
+  id            String         @id @default(cuid())
+  poId          String
+  itemId        String?
+  description   String
+  quantity      Int
+  unitPrice     Decimal?       @db.Decimal(12, 2)
+  po            PurchaseOrder  @relation(fields: [poId], references: [id], onDelete: Cascade)
+  item          Item?          @relation(fields: [itemId], references: [id], onDelete: SetNull)
+  shipmentLines ShipmentLine[]
+
+  @@index([poId])
+  @@index([itemId])
+}
+
+model Shipment {
+  id             String         @id @default(cuid())
+  poId           String
+  carrier        String?
+  trackingNumber String?
+  status         ShipmentStatus @default(PENDING)
+  shippedAt      DateTime?      @db.Date
+  eta            DateTime?      @db.Date
+  deliveredAt    DateTime?      @db.Date
+  notes          String?
+  createdAt      DateTime       @default(now())
+  po             PurchaseOrder  @relation(fields: [poId], references: [id], onDelete: Cascade)
+  lines          ShipmentLine[]
+
+  @@index([poId])
+}
+
+model ShipmentLine {
+  id         String   @id @default(cuid())
+  shipmentId String
+  poLineId   String
+  quantity   Int
+  shipment   Shipment @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  poLine     PoLine   @relation(fields: [poLineId], references: [id], onDelete: Cascade)
+
+  @@index([shipmentId])
+  @@index([poLineId])
 }

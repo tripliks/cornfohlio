@@ -20,6 +20,14 @@ function refresh() {
   revalidatePath("/library");
 }
 
+async function nextItemPosition(projectId: string) {
+  const r = await db.item.aggregate({
+    where: { projectId },
+    _max: { position: true },
+  });
+  return (r._max.position ?? -1) + 1;
+}
+
 const clean = (s: string | null | undefined) => {
   const t = (s ?? "").trim();
   return t === "" ? null : t;
@@ -122,7 +130,13 @@ export async function createFolder(
 ) {
   const n = clean(name);
   if (!n) return;
-  await db.folder.create({ data: { projectId, name: n, parentId } });
+  const last = await db.folder.aggregate({
+    where: { projectId, parentId },
+    _max: { position: true },
+  });
+  await db.folder.create({
+    data: { projectId, name: n, parentId, position: (last._max.position ?? -1) + 1 },
+  });
   refresh();
 }
 
@@ -159,7 +173,8 @@ export async function createItem(
   folderId: string | null,
   scheduleId: string | null,
 ) {
-  await db.item.create({ data: { projectId, folderId, scheduleId } });
+  const position = await nextItemPosition(projectId);
+  await db.item.create({ data: { projectId, folderId, scheduleId, position } });
   refresh();
 }
 
@@ -184,8 +199,15 @@ export async function quickEntry(
         : { name: line, quantity: 1 };
     });
   if (!rows.length) return;
+  const start = await nextItemPosition(projectId);
   await db.item.createMany({
-    data: rows.map((r) => ({ ...r, projectId, folderId, scheduleId })),
+    data: rows.map((r, i) => ({
+      ...r,
+      projectId,
+      folderId,
+      scheduleId,
+      position: start + i,
+    })),
   });
   refresh();
 }
@@ -277,12 +299,14 @@ export async function copyItems(
     return s.id;
   }
 
+  let position = await nextItemPosition(targetProjectId);
   for (const item of items) {
     const { id, createdAt, updatedAt, deletedAt, schedule, ...rest } = item;
     void id; void createdAt; void updatedAt; void deletedAt;
     await db.item.create({
       data: {
         ...rest,
+        position: position++,
         projectId: targetProjectId,
         folderId,
         scheduleId: schedule ? await scheduleFor(schedule.name) : null,
@@ -317,8 +341,10 @@ export async function addFromLibrary(
   scheduleId: string | null,
 ) {
   const lib = await db.libraryItem.findMany({ where: { id: { in: libraryIds } } });
+  const start = await nextItemPosition(projectId);
   await db.item.createMany({
-    data: lib.map((l) => ({
+    data: lib.map((l, i) => ({
+      position: start + i,
       projectId,
       folderId,
       scheduleId,
@@ -361,6 +387,42 @@ export async function deleteLibraryItem(id: string) {
 export async function addMoodImage(projectId: string, imageUrl: string) {
   const url = clean(imageUrl);
   if (!url) return;
-  await db.item.create({ data: { projectId, imageUrl: url, name: "" } });
+  const position = await nextItemPosition(projectId);
+  await db.item.create({ data: { projectId, imageUrl: url, name: "", position } });
   refresh();
+}
+
+/* ───────────────────────── Ordering ───────────────────────── */
+
+/**
+ * Persists a full ordering of a project's items in one statement.
+ * `orderedIds` is every active item, in display order.
+ */
+export async function reorderItems(projectId: string, orderedIds: string[]) {
+  if (!orderedIds.length) return;
+  const values = Prisma.join(
+    orderedIds.map((id, i) => Prisma.sql`(${id}::text, ${i}::int)`),
+  );
+  await db.$executeRaw`
+    UPDATE "Item" AS i
+    SET "position" = v.pos
+    FROM (VALUES ${values}) AS v(id, pos)
+    WHERE i."id" = v.id AND i."projectId" = ${projectId}
+  `;
+}
+
+/** Reorders the children of one parent (null = top level). */
+export async function reorderFolders(
+  projectId: string,
+  parentId: string | null,
+  orderedIds: string[],
+) {
+  await db.$transaction(
+    orderedIds.map((id, position) =>
+      db.folder.updateMany({
+        where: { id, projectId, parentId },
+        data: { position },
+      }),
+    ),
+  );
 }

@@ -26,7 +26,14 @@ export default async function OrganizerPage({
     }),
     db.item.findMany({
       where: { projectId, deletedAt: null },
-      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      orderBy: [{ position: "asc" }, { createdAt: "asc" }, { id: "asc" }],
+      include: {
+        poLines: {
+          where: { po: { status: { not: "CANCELLED" } } },
+          select: { po: { select: { id: true, number: true } } },
+          take: 1,
+        },
+      },
     }),
     db.libraryItem.findMany({ orderBy: { createdAt: "desc" } }),
   ]);

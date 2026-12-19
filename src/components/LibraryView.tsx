@@ -1,6 +1,7 @@
 "use client";
 
 import NextLink from "next/link";
+import { useState } from "react";
 import {
   Box,
   Button,
@@ -22,6 +23,7 @@ import {
 import { DeleteIcon } from "@chakra-ui/icons";
 import { createLibraryItem, deleteLibraryItem } from "@/lib/actions";
 import { money, type LibraryItemDTO } from "@/lib/types";
+import { ImageUploadButton } from "./ImageUploadButton";
 
 export function LibraryView({
   items,
@@ -30,6 +32,7 @@ export function LibraryView({
   items: LibraryItemDTO[];
   backHref: string | null;
 }) {
+  const [image, setImage] = useState("");
   return (
     <Box maxW="1040px" mx="auto" py={8} px={6}>
       <Flex align="center" mb={5} gap={4}>
@@ -43,7 +46,12 @@ export function LibraryView({
         Products you reuse across projects. Save items from the Organizer, or add one here.
       </Text>
 
-      <Box as="form" action={createLibraryItem} bg="white" p={4} rounded="lg" border="1px solid" borderColor="gray.200" mb={6}>
+      <Box
+        as="form"
+        action={async (fd: FormData) => {
+          await createLibraryItem(fd);
+          setImage("");
+        }} bg="white" p={4} rounded="lg" border="1px solid" borderColor="gray.200" mb={6}>
         <Flex gap={3} wrap="wrap" align="end">
           <FormControl flex={2} minW="180px" isRequired>
             <FormLabel>Name</FormLabel>
@@ -62,8 +70,19 @@ export function LibraryView({
             <Input name="tradePrice" size="sm" type="number" step="0.01" min="0" />
           </FormControl>
           <FormControl flex={2} minW="180px">
-            <FormLabel>Image URL</FormLabel>
-            <Input name="imageUrl" size="sm" />
+            <FormLabel>Image</FormLabel>
+            <Flex gap={2}>
+              <Input
+                name="imageUrl"
+                size="sm"
+                placeholder="URL, or upload"
+                value={image}
+                onChange={(e) => setImage(e.target.value)}
+              />
+              <ImageUploadButton onUploaded={setImage} flexShrink={0}>
+                Upload
+              </ImageUploadButton>
+            </Flex>
           </FormControl>
           <Button type="submit" size="sm">
             Add to library

@@ -18,9 +18,11 @@ import {
   ArrowRightIcon,
   DeleteIcon,
   DownloadIcon,
+  EditIcon,
   HamburgerIcon,
   InfoOutlineIcon,
   StarIcon,
+  TimeIcon,
   ViewIcon,
 } from "@chakra-ui/icons";
 import type { ProjectDTO } from "@/lib/types";
@@ -45,6 +47,8 @@ export function Shell({
     { label: "Organizer", href: base, icon: HamburgerIcon, exact: true },
     { label: "Dashboard", href: `${base}/dashboard`, icon: InfoOutlineIcon },
     { label: "Mood boards", href: `${base}/moodboards`, icon: ViewIcon },
+    { label: "Purchase orders", href: `${base}/orders`, icon: EditIcon },
+    { label: "Shipments", href: `${base}/shipments`, icon: TimeIcon },
     { label: "Library", href: "/library", icon: StarIcon },
     { label: "Recycle bin", href: `${base}/recycle-bin`, icon: DeleteIcon },
   ];

@@ -1,7 +1,9 @@
 import type { Item, LibraryItem } from "@prisma/client";
 import type { ItemDTO, LibraryItemDTO } from "./types";
 
-export function toItemDTO(i: Item): ItemDTO {
+type WithPo = Item & { poLines?: { po: { id: string; number: number } }[] };
+
+export function toItemDTO(i: WithPo): ItemDTO {
   return {
     id: i.id,
     projectId: i.projectId,
@@ -18,6 +20,7 @@ export function toItemDTO(i: Item): ItemDTO {
     status: i.status,
     installDate: i.installDate ? i.installDate.toISOString().slice(0, 10) : null,
     notes: i.notes,
+    po: i.poLines?.[0]?.po ?? null,
   };
 }
 
